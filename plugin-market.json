@@ -10,32 +10,32 @@
   },
   "plugins": [
     {
-      "name": "dsh-session-conductor",
+      "name": "@bolin001/dsh-session-conductor",
       "title": {
         "en": "DSH Session Conductor",
         "zh": "DSH 跨会话指挥台"
       },
       "description": {
-        "en": "Nine tools that let one DSH session conduct other real sessions: session_list, session_create, session_send, session_read, session_wait, session_cancel, session_steer, session_broadcast, session_permission. Messages carry a sender header; replies can be awaited; workers can inherit the orchestrator's permission preset or be given a least-privilege one.",
-        "zh": "让一个 DSH 会话指挥多个真实会话的 9 个工具：列会话、建 worker、派活、读结果、等回复、取消、回合内纠偏、广播、权限预设。消息自动标注来源会话；支持等待回复；worker 可继承主会话权限，也可按任务给最小权限。"
+        "en": "Nine tools that let one DSH session conduct other real sessions: session_list, session_create, session_send, session_read, session_wait, session_cancel, session_steer, session_broadcast, session_permission. Messages carry a sender header; replies can be awaited; workers can inherit the orchestrator's permission preset or be given a least-privilege one. Tool calls render as in-transcript cards and the composer dock shows a live session overview.",
+        "zh": "让一个 DSH 会话指挥多个真实会话的 9 个工具：列会话、建 worker、派活、读结果、等回复、取消、回合内纠偏、广播、权限预设。消息自动标注来源会话；支持等待回复；worker 可继承主会话权限，也可按任务给最小权限。工具调用以卡片形式呈现在对话中，输入框 dock 提供实时会话概览。"
       },
-      "author": "bolin0759",
+      "author": "bolin001",
       "homepage": "https://github.com/bolin0759/dsh-session-conductor",
       "repository": {
         "url": "https://github.com/bolin0759/dsh-session-conductor"
       },
+      "icon": "icon.svg",
       "versions": [
         {
-          "version": "1.4.0",
-          "publishTimestamp": 1796569521,
+          "version": "1.4.1",
+          "publishTimestamp": 1796599941,
           "source": {
             "type": "git",
             "url": "https://github.com/bolin0759/dsh-session-conductor",
-            "commit": "af5c7f8fb62c366901d4c2f64acd6e42266ca22b"
+            "commit": "a4d2878379d10cb2ab71e2e1afa7f091c79e9811"
           }
         }
-      ],
-      "icon": "icon.svg"
+      ]
     }
   ]
 }
