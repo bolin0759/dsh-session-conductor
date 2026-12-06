@@ -7,7 +7,7 @@
  */
 
 window.__ModuleLoader__.load({
-  id: 'dsh-session-conductor',
+  id: '@bolin001/dsh-session-conductor',
   factory(require) {
     const React = require('react')
     const h = React.createElement

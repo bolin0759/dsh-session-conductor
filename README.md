@@ -158,29 +158,40 @@ session_permission({})                                                          
 
 要求 **DSH ≥ 0.2.2-rc.5**。
 
+### 方式一：从 npm 安装（推荐）
+
+```bash
+dsh plugin add @bolin001/dsh-session-conductor
+```
+
+也可以固定版本：`dsh plugin add @bolin001/dsh-session-conductor@1.4.1`。
+装好后重启 DSH；或用插件管理把该 bundle 关闭再开启（热重载，无需重启）。
+
+### 方式二：本地目录 / link 安装（开发调试）
+
 1. 把本仓库放到任意目录，例如 `D:/plugins/dsh-session-conductor`。
 2. 登记到当前 profile（`~/.dsh/profiles/<profile>/package.json`）：
 
    ```jsonc
    {
      "dependencies": {
-       "dsh-session-conductor": "file:D:/plugins/dsh-session-conductor"
+       "@bolin001/dsh-session-conductor": "file:D:/plugins/dsh-session-conductor"
      },
      "dsh": {
        "profile": {
          "bundles": [
            // …
-           "dsh-session-conductor"
+           "@bolin001/dsh-session-conductor"
          ]
        }
      }
    }
    ```
 
-3. 在 profile 的 `node_modules/` 下建一个指向本目录的链接/junction（Windows 用 `mklink /J`，macOS/Linux 用 `ln -s`）。
+3. 在 profile 的 `node_modules/@bolin001/` 下建一个指向本目录的链接/junction（Windows 用 `mklink /J`，macOS/Linux 用 `ln -s`）。
 4. 重启 DSH 桌面端；或者用插件管理把该 bundle 关闭再开启（热重载，无需重启）。
 
-### 通过插件索引 / 市场安装
+### 方式三：通过插件索引 / 市场安装
 
 - **DSH 原生「发现」页**（实验性自定义插件索引）：在 插件 → 实验性插件 → 更多 里启用「自定义插件索引」，然后到 **发现 → 添加索引源** 填入：
 
@@ -188,7 +199,7 @@ session_permission({})                                                          
   https://raw.githubusercontent.com/bolin0759/dsh-session-conductor/main/plugin-market.json
   ```
 
-  搜索 “DSH Session Conductor / DSH 跨会话指挥台” 即可安装（索引按官方 `format: 1` 生成并校验，安装来源固定到 Git Commit）。
+  搜索 “DSH Session Conductor / DSH 跨会话指挥台” 即可安装（索引按官方 `format: 1` 生成并校验；v1.4.1 起安装来源为 npm 精确版本）。
 
 - **第三方市场 DSH-Store**（dsh.store / dsh-store.cn）：已提交上架申请，审核通过后可在其目录中搜索安装。
 

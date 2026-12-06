@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.1 — 2026-12-07
+
+- **npm 发布**：包名改为 `@bolin001/dsh-session-conductor`（原 `dsh-session-conductor` 已被占用）；支持 `dsh plugin add @bolin001/dsh-session-conductor` 一条命令安装。
+- `cordis.patch.yml` 的包名、Client 模块 id 同步为 scoped 名称。
+- 插件市场索引改用 `source: {type: "npm"}`（安装走 npm 精确版本），不再固定 Git commit。
+- README 增加 npm 安装方式。
+
 ## 1.4.0 — 2026-12-06
 
 **Composer 状态条（Client）**

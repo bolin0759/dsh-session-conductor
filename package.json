@@ -1,6 +1,6 @@
 {
-  "name": "dsh-session-conductor",
-  "version": "1.4.0",
+  "name": "@bolin001/dsh-session-conductor",
+  "version": "1.4.1",
   "description": "Cross-session conductor for DeepSeek Harness (DSH): create and discover sessions, dispatch tasks, wait for replies and read results — one agent coordinating many real sessions.",
   "icon": "./icon.svg",
   "type": "module",
@@ -27,7 +27,15 @@
     "LICENSE"
   ],
   "license": "MIT",
-  "author": "bolin0759",
+  "author": "bolin001",
+  "homepage": "https://github.com/bolin0759/dsh-session-conductor",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bolin0759/dsh-session-conductor.git"
+  },
+  "bugs": {
+    "url": "https://github.com/bolin0759/dsh-session-conductor/issues"
+  },
   "keywords": [
     "deepseek-harness",
     "dsh",
@@ -38,6 +46,9 @@
   ],
   "engines": {
     "dsh": ">=0.2.2-rc.5"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "dsh": {
     "bundle": {

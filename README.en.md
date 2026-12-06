@@ -121,10 +121,21 @@ shell or package installation, and state the allowed operations in the task mess
 
 Requires **DSH ≥ 0.2.2-rc.5**.
 
+### From npm (recommended)
+
+```bash
+dsh plugin add @bolin001/dsh-session-conductor
+```
+
+Pin a version with `dsh plugin add @bolin001/dsh-session-conductor@1.4.1`. Restart DSH, or toggle the bundle off/on to hot-reload it.
+
+### Local directory / link (development)
+
 1. Put this repository anywhere, e.g. `D:/plugins/dsh-session-conductor`.
-2. Register it in `~/.dsh/profiles/<profile>/package.json`: add the `file:` dependency and append
-   `dsh-session-conductor` to `dsh.profile.bundles`.
-3. Link the directory into the profile's `node_modules/` (junction or symlink).
+2. Register it in `~/.dsh/profiles/<profile>/package.json`: add
+   `"@bolin001/dsh-session-conductor": "file:D:/plugins/dsh-session-conductor"` and append
+   `@bolin001/dsh-session-conductor` to `dsh.profile.bundles`.
+3. Link the directory into the profile's `node_modules/@bolin001/` (junction or symlink).
 4. Restart DSH, or toggle the bundle off/on to hot-reload it.
 
 ### Install through a plugin index / marketplace
@@ -136,8 +147,8 @@ Requires **DSH ≥ 0.2.2-rc.5**.
   https://raw.githubusercontent.com/bolin0759/dsh-session-conductor/main/plugin-market.json
   ```
 
-  Search for "DSH Session Conductor" and install; the index follows the official `format: 1` and pins the install
-  source to a Git commit.
+  Search for "DSH Session Conductor" and install; the index follows the official `format: 1` and, since v1.4.1,
+  installs the exact npm version.
 
 - **Third-party marketplace DSH-Store** (dsh.store / dsh-store.cn): submission filed; once reviewed it can be found
   and installed from that catalog.
