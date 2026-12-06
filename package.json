@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-conductor",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Cross-session conductor for DeepSeek Harness (DSH): create and discover sessions, dispatch tasks, wait for replies and read results — one agent coordinating many real sessions.",
   "type": "module",
   "main": "src/index.js",

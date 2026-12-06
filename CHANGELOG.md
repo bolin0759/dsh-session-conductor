@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0 — 2026-12-06
+
+**权限预设**
+
+- `session_create` 新增 `permissionPreset`：创建 worker 后立即应用宿主的权限预设（沙箱 + 审批策略捆绑）。
+  - `"caller"` / `"inherit"` / `"same-as-caller"`：继承**调用方会话**当前的预设（新会话默认审批策略与主会话一致）。
+  - 也可显式指定 `workspace-write`、`danger-full-access` 等目录值，由 orchestrator 按任务风险选择。
+- 新增 `session_permission`：查询预设目录、查看某会话当前预设、或给运行中的会话切换预设。
+- `session_read` / `session_list` 现在会带出会话的权限预设（来自投影 `permissions`）。
+- 说明：DSH 原生 `permission.defaultPreset` 只能设全局默认；本插件把"按会话/按任务决定"交给 orchestrator。
+
 ## 1.1.0 — 2026-12-06
 
 **新工具**

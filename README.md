@@ -2,8 +2,8 @@
 
 > **dsh-session-conductor** —— 让一个 DSH 会话，指挥多个真实的 DSH 会话。
 
-把「多开窗口、人肉复制任务、来回搬运结果」变成模型可以直接调用的 8 个工具：
-**发现会话 → 创建 worker → 派活 → 等回复 → 读产出 → 纠偏/取消/广播**。
+把「多开窗口、人肉复制任务、来回搬运结果」变成模型可以直接调用的 9 个工具：
+**发现会话 → 创建 worker → 派活 → 等回复 → 读产出 → 纠偏/取消/广播 → 权限预设**。
 
 这是一个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）的 Cordis 宿主侧插件，MIT 许可。
 
@@ -33,18 +33,19 @@ DSH 里每个会话都有**独立的上下文和 token 流**。想让多个会�
          └───────────────┘   └────────────────┘
 ```
 
-## 八个工具
+## 九个工具
 
 | 工具 | 作用 | 典型场景 |
 |---|---|---|
-| `session_list` | 列出当前 runtime 的活会话（id / cwd / 标题 / 最后回合 / 是否进行中） | 看看有哪些 worker 在、谁在忙 |
-| `session_create` | 在指定工作目录**新建**会话，可设标题、可立即派活、可等首个回复 | 按任务开一个干净上下文的 worker |
+| `session_list` | 列出当前 runtime 的活会话（id / cwd / 标题 / 最后回合 / 是否进行中 / 权限预设） | 看看有哪些 worker 在、谁在忙 |
+| `session_create` | 在指定工作目录**新建**会话，可设标题、可立即派活、可指定**权限预设**、可等首个回复 | 按任务开一个干净上下文的 worker |
 | `session_send` | 向指定会话**投递消息**并唤醒它跑一轮，可选 `wait` | 给 worker 追加指令 / 纠正方向 |
 | `session_read` | 读指定会话**最近 N 轮**提问与回复（活会话、冷会话都能读） | 复核 worker 产出、取回结果 |
 | `session_wait` | **等**指定会话完成下一个回合并返回该回合 | 长任务分多次收，避免一次调用等太久 |
 | `session_cancel` | **取消**目标会话正在跑的回合（保留队列） | worker 卡住 / 明显跑偏时止损 |
 | `session_steer` | 把消息**注入目标正在运行的回合**（steer，不是排队） | 任务中途追加约束、纠偏 |
 | `session_broadcast` | 一条消息**广播**给多个会话，可选并行等每个回复 | 统一通知 / 并行派发同构任务 |
+| `session_permission` | 查看/切换会话的**权限预设**（沙箱 + 审批策略） | 让 worker 与主会话一致，或按任务调权限 |
 
 ## 典型工作流
 
@@ -111,6 +112,25 @@ session_send({
 
 `resultFile` 会按目标会话的工作目录解析相对路径；大于 256KB 的文件只返回大小、不返回内容。
 
+## 权限预设：worker 用什么沙箱/审批（v1.2）
+
+DSH 把「沙箱模式 + 审批策略」捆绑成**权限预设**（默认有 `workspace-write` + `ask`、`danger-full-access` + `never`）。
+新会话默认用全局默认预设。本插件允许按**每次创建 / 每个会话**决定，而不用改全局设置：
+
+```jsonc
+// 1) 与调用方（主会话）完全一致：新 worker 的审批策略跟着主会话走
+session_create({ "cwd": "D:\\work\\repo", "prompt": "…", "permissionPreset": "caller" })
+
+// 2) 按任务风险显式选择
+session_create({ "cwd": "…", "prompt": "…", "permissionPreset": "workspace-write" })
+session_permission({ "preset": "danger-full-access" })                                  // 改当前会话
+session_permission({ "sessionId": "session-xxxxxxxx", "preset": "workspace-write" })     // 改某个 worker
+session_permission({})                                                                  // 看目录 + 当前预设
+```
+
+建议：**默认 `workspace-write`**；只有确实要跑 shell / 装依赖时才提升到 `danger-full-access`，并在任务消息里写清允许操作。
+这样"用哪个策略"的决定权在 orchestrator（AI）手里，可以按任务逐个判断。
+
 ## 消息语义
 
 - 投递的文本会以**用户消息**身份进入目标会话（`source.kind = "user"`，`rpcId = "dsh-session-conductor-*"`），目标 agent 会把它当任务执行。
@@ -173,6 +193,7 @@ session_send({
 - [x] `session_steer`：在目标回合运行中介入（steer），而不是排队（v1.1.0）
 - [x] `session_broadcast`：一条消息广播给多个 worker（v1.1.0）
 - [x] 结果契约：worker 把结构化结果写到约定文件，主会话直接读文件验收（v1.1.0 的 `resultFile`）
+- [x] 权限预设：worker 可继承调用方预设，或由 orchestrator 按任务切换（v1.2.0 的 `permissionPreset` / `session_permission`）
 - [ ] `session_fork`：从某个会话的历史分叉出新的 worker
 - [ ] 可配置的消息头 / 发送来源标记（除现有「来自会话 &lt;id&gt;」外）
 

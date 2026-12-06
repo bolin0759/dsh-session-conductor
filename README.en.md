@@ -2,8 +2,8 @@
 
 > **dsh-session-conductor** — let one DSH session conduct other real DSH sessions.
 
-Turns "open more windows, copy the task, paste the result back" into eight tools an agent can call directly:
-**discover → create → dispatch → wait → read → steer/cancel/broadcast**.
+Turns "open more windows, copy the task, paste the result back" into nine tools an agent can call directly:
+**discover → create → dispatch → wait → read → steer/cancel/broadcast → permission presets**.
 
 A Cordis host plugin for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH). MIT licensed.
 
@@ -27,6 +27,7 @@ session: it creates workers, dispatches tasks, waits for replies, reads their ou
 | `session_cancel` | Cancel the target's running turn (queued work is kept). |
 | `session_steer` | Inject a message into the target's running turn (steer, not queue). |
 | `session_broadcast` | Send one message to several sessions, optionally waiting for every reply. |
+| `session_permission` | Inspect the preset catalog, read a session's current permission preset, or apply one. |
 
 ## Example
 
@@ -71,6 +72,26 @@ session_send({
 
 `resultFile` resolves relative paths against the target session's working directory; files above 256KB return
 their size only.
+
+## Permission presets (v1.2)
+
+DSH bundles sandbox mode + approval policy into named **permission presets** (`workspace-write` + `ask`,
+`danger-full-access` + `never`, …). New sessions normally take the global default. This plugin lets the
+orchestrator decide **per creation / per session** instead of changing global settings:
+
+```jsonc
+// 1) match the caller (orchestrator) exactly — new worker inherits its approval policy
+session_create({ "cwd": "D:\\work\\repo", "prompt": "…", "permissionPreset": "caller" })
+
+// 2) choose by task risk
+session_create({ "cwd": "…", "prompt": "…", "permissionPreset": "workspace-write" })
+session_permission({ "preset": "danger-full-access" })                                // change the caller session
+session_permission({ "sessionId": "session-xxxxxxxx", "preset": "workspace-write" })   // change a worker
+session_permission({})                                                                // catalog + current preset
+```
+
+Recommended: default to `workspace-write`; raise to `danger-full-access` only when a worker genuinely needs a
+shell or package installation, and state the allowed operations in the task message.
 
 ## Message semantics
 
@@ -120,6 +141,7 @@ This plugin always passes a signal.
 - [x] `session_steer` — steer an in-flight turn instead of queueing (v1.1.0)
 - [x] `session_broadcast` — send one message to several workers (v1.1.0)
 - [x] Result contract — workers write results to an agreed file (`resultFile`, v1.1.0)
+- [x] Permission presets — inherit the caller preset or switch per task (`permissionPreset` / `session_permission`, v1.2.0)
 - [ ] `session_fork` — fork a new worker from another session's history
 - [ ] Configurable message header / sender provenance
 

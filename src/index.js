@@ -97,6 +97,7 @@ function sessionView(session, extra) {
     try {
       if (typeof extra.title === 'string' && extra.title !== '') view.title = extra.title
       if (typeof extra.cwd === 'string' && view.cwd === undefined) view.cwd = extra.cwd
+      if (typeof extra.preset === 'string' && extra.preset !== '') view.preset = extra.preset
       if (Number.isInteger(extra.lastTurn)) view.lastTurn = extra.lastTurn
       if (typeof extra.open === 'boolean') view.open = extra.open
     } catch { /* ignore */ }
@@ -182,9 +183,12 @@ function cacheSummary(id) {
     }))
     : []
   const title = typeof rows.title?.val === 'string' ? rows.title.val : null
+  const permission = rows.permissions?.val ?? {}
+  const preset = typeof permission.preset === 'string' ? permission.preset : null
   return {
     id,
     title,
+    preset,
     cwd: typeof identity.cwd === 'string' ? identity.cwd : undefined,
     turns,
     lastTurn: Number.isInteger(stats.lastTurn) ? stats.lastTurn : (turns.length > 0 ? turns[turns.length - 1].turn : 0),
@@ -242,6 +246,7 @@ function summaryFromEvents(events) {
   const turns = []
   let current = null
   let title = null
+  let preset = null
   for (const event of events) {
     if (event === null || typeof event !== 'object') continue
     if (event.type === 'turn/start') {
@@ -269,11 +274,14 @@ function summaryFromEvents(events) {
       current = null
     } else if (event.type === 'session/title' && typeof event.data?.title === 'string' && event.data.title !== '') {
       title = event.data.title
+    } else if (event.type === 'permission/preset' && typeof event.data?.preset === 'string') {
+      preset = event.data.preset
     }
   }
   const last = turns.length > 0 ? turns[turns.length - 1] : null
   return {
     title,
+    preset,
     turns,
     lastTurn: last === null ? 0 : last.turn,
     open: current !== null,
@@ -372,7 +380,56 @@ async function deliverPrompt(controller, sessionId, text, mode, signal, caller) 
   return { requestId, outcome }
 }
 
-/** Read a worker-produced result file, resolved against the target working directory. */
+/** Resolve the permission-presets host service (optional composition). */
+function permissionService(ctx) {
+  try {
+    if (typeof ctx.get === 'function') return ctx.get('permissionPresets')
+    return ctx.permissionPresets
+  } catch {
+    return undefined
+  }
+}
+
+/** Get a live Session object by id (never throws). */
+function liveSession(ctx, id) {
+  try {
+    const store = ctx.sessions
+    if (store !== undefined && store !== null && typeof store.get === 'function') return store.get(id)
+  } catch { /* ignore */ }
+  return undefined
+}
+
+/** Map 'caller'/'inherit'/'same-as-caller' to the caller's current preset name. */
+function inheritedPresetName(ctx, service, callerId) {
+  if (typeof callerId !== 'string' || callerId === '') return null
+  const callerSession = liveSession(ctx, callerId)
+  if (callerSession === undefined || callerSession === null) return null
+  try {
+    return service.current(callerSession)
+  } catch {
+    return null
+  }
+}
+
+/** Catalog preset values (never throws). */
+function presetNames(service) {
+  try {
+    const catalog = service.catalog()
+    return (catalog.options ?? []).map((option) => option.value)
+  } catch {
+    return []
+  }
+}
+
+/** Apply one named preset to a session; returns a JSON-safe outcome. */
+function applyPreset(service, session, name) {
+  try {
+    service.set(session, name)
+    return { preset: name, applied: true }
+  } catch (error) {
+    return { preset: name, applied: false, error: String(error?.message ?? error), available: presetNames(service) }
+  }
+}
 function readResultFile(requested, baseCwd) {
   const raw = String(requested ?? '').trim()
   if (raw === '') return null
@@ -446,6 +503,10 @@ function buildTools(ctx) {
         wait: { type: 'boolean', description: 'when prompt is set, wait for the first completed turn and return its reply' },
         timeoutMs: { type: 'integer', description: 'when wait=true, maximum wait for the first reply (default 150000, max 600000)' },
         pollMs: { type: 'integer', description: 'when wait=true, poll interval (default 1000, max 5000)' },
+        permissionPreset: {
+          type: 'string',
+          description: 'optional permission preset for the new worker ("caller" inherits the caller session preset; e.g. workspace-write, danger-full-access). Applies before the first turn.',
+        },
         resultFile: { type: 'string', description: 'when wait=true, optional path of a file the worker should produce; its content is returned in resultFile' },
       },
       additionalProperties: false,
@@ -482,16 +543,54 @@ function buildTools(ctx) {
           } catch { /* title is cosmetic; keep going */ }
         }
 
+        const caller = typeof exec?.agent?.id === 'string' ? exec.agent.id : null
+
+        // Optional permission preset: applies the host's sandbox+approval bundle to the
+        // new worker before its first turn ("caller" inherits the orchestrator's preset).
+        const requestedPreset = typeof args?.permissionPreset === 'string' ? args.permissionPreset.trim() : ''
+        let permission = null
+        if (requestedPreset !== '') {
+          const service = permissionService(ctx)
+          if (service === undefined || service === null || typeof service.set !== 'function') {
+            permission = { requested: requestedPreset, applied: false, error: 'permissionPresets service unavailable' }
+          } else {
+            let name = requestedPreset
+            if (name === 'caller' || name === 'inherit' || name === 'same-as-caller') {
+              const inherited = inheritedPresetName(ctx, service, caller)
+              if (inherited === null || inherited === '') {
+                permission = { requested: requestedPreset, applied: false, error: 'cannot resolve the caller session preset' }
+              } else {
+                name = inherited
+              }
+            }
+            if (permission === null && (name === 'custom' || name === 'auto')) {
+              permission = { requested: requestedPreset, applied: false, error: 'preset "' + name + '" cannot be applied by name' }
+            }
+            if (permission === null) {
+              let session = liveSession(ctx, sessionId)
+              if (session === undefined || session === null) {
+                try {
+                  const resolvedAgent = await controller.resolveAgent(sessionId)
+                  session = resolvedAgent?.agent?.session
+                } catch { /* keep undefined */ }
+              }
+              permission = session === undefined || session === null
+                ? { preset: name, applied: false, error: 'session not attached yet' }
+                : applyPreset(service, session, name)
+            }
+          }
+        }
+
         const result = {
           ok: true,
           session: { id: sessionId, ...(cwd === '' ? {} : { cwd }), ...(titleApplied ? { title } : {}) },
           agentPreset: typeof created?.agentPreset === 'string' ? created.agentPreset : null,
           titleApplied,
+          ...(permission === null ? {} : { permission }),
         }
 
         const prompt = typeof args?.prompt === 'string' ? args.prompt.trim() : ''
         if (prompt !== '') {
-          const caller = typeof exec?.agent?.id === 'string' ? exec.agent.id : null
           const timeoutMs = clampInt(args?.timeoutMs, 1000, 600000, 150000)
           const pollMs = clampInt(args?.pollMs, 200, 5000, 1000)
           const requestId = 'dsh-session-conductor-' + Date.now().toString(36) + '-' +
@@ -672,6 +771,7 @@ function buildTools(ctx) {
         const session = { id }
         if (typeof info.title === 'string' && info.title !== '') session.title = info.title
         if (typeof info.cwd === 'string' && info.cwd !== '') session.cwd = info.cwd
+        if (typeof info.preset === 'string' && info.preset !== '') session.preset = info.preset
         return jsonSafe({
           ok: true,
           session,
@@ -907,7 +1007,84 @@ function buildTools(ctx) {
     },
   }
 
-  return [sessionList, sessionCreate, sessionSend, sessionRead, sessionWait, sessionCancel, sessionSteer, sessionBroadcast]
+  const sessionPermission = {
+    name: 'session_permission',
+    description:
+      'Inspect or change the permission preset (sandbox mode + approval policy bundle) of a DSH session. With no args it ' +
+      'returns the preset catalog plus the caller session\'s current preset; pass sessionId to inspect another session; ' +
+      'pass preset to apply one (e.g. workspace-write, danger-full-access). Pick the least privilege a worker needs.',
+    parameters: {
+      type: 'object',
+      properties: {
+        sessionId: { type: 'string', description: 'target session id (defaults to the caller session)' },
+        preset: { type: 'string', description: 'permission preset to apply; omit to inspect only' },
+      },
+      additionalProperties: false,
+    },
+    output: JSON_OUTPUT,
+    async execute(args, exec) {
+      try {
+        const service = permissionService(ctx)
+        if (service === undefined || service === null || typeof service.current !== 'function') {
+          return fail('unavailable', 'this deployment exposes no permissionPresets service')
+        }
+        let catalog
+        try {
+          catalog = service.catalog()
+        } catch {
+          catalog = { options: [], defaultOptions: [], defaultPreset: null }
+        }
+        const targetId = typeof args?.sessionId === 'string' && args.sessionId.trim() !== ''
+          ? args.sessionId.trim()
+          : (typeof exec?.agent?.id === 'string' ? exec.agent.id : null)
+        if (targetId === null) return fail('invalid-request', 'no target session id available')
+
+        let session = liveSession(ctx, targetId)
+        if (session === undefined || session === null) {
+          const resolved = resolveId(ctx, targetId)
+          if (resolved.error !== undefined) return resolved.error
+          const info = await readSessionInfo(resolved.id)
+          return jsonSafe({
+            ok: true,
+            live: false,
+            session: { id: resolved.id, ...(info?.preset ? { preset: info.preset } : {}) },
+            current: info?.preset ?? null,
+            catalog: { options: catalog.options, defaultPreset: catalog.defaultPreset, defaultOptions: catalog.defaultOptions },
+          })
+        }
+
+        let current = null
+        try {
+          current = service.current(session)
+        } catch { /* ignore */ }
+
+        const requested = typeof args?.preset === 'string' ? args.preset.trim() : ''
+        if (requested !== '') {
+          const applied = applyPreset(service, session, requested)
+          return jsonSafe({
+            ok: applied.applied === true,
+            live: true,
+            session: { id: targetId },
+            previous: current,
+            ...applied,
+            catalog: { options: catalog.options, defaultPreset: catalog.defaultPreset },
+          })
+        }
+
+        return jsonSafe({
+          ok: true,
+          live: true,
+          session: { id: targetId, ...(current === null || current === '' ? {} : { preset: current }) },
+          current,
+          catalog: { options: catalog.options, defaultPreset: catalog.defaultPreset, defaultOptions: catalog.defaultOptions },
+        })
+      } catch (error) {
+        return fail('internal', String(error?.stack ?? error?.message ?? error))
+      }
+    },
+  }
+
+  return [sessionList, sessionCreate, sessionSend, sessionRead, sessionWait, sessionCancel, sessionSteer, sessionBroadcast, sessionPermission]
 }
 
 export function apply(ctx) {
