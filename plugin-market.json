@@ -26,15 +26,16 @@
       },
       "versions": [
         {
-          "version": "1.2.1",
-          "publishTimestamp": 1796550763,
+          "version": "1.3.0",
+          "publishTimestamp": 1796556578,
           "source": {
             "type": "git",
             "url": "https://github.com/bolin0759/dsh-session-conductor",
-            "commit": "5c6cf8cf179d3500e4b9cf7eeabfdc750099adaa"
+            "commit": "4c6b66a300ae7981f17ea4186c834cc5fd8d21e3"
           }
         }
-      ]
+      ],
+      "icon": "icon.svg"
     }
   ]
 }
