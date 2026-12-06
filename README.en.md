@@ -1,0 +1,94 @@
+# DSH Session Conductor
+
+> **dsh-session-conductor** — let one DSH session conduct other real DSH sessions.
+
+Turns "open more windows, copy the task, paste the result back" into five tools an agent can call directly:
+**discover → create → dispatch → wait → read**.
+
+A Cordis host plugin for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH). MIT licensed.
+
+---
+
+## Why
+
+Every DSH session has its own context and token stream. Parallel work usually means a human opening several
+windows, pasting tasks in, waiting, and copying results back. This plugin hands that loop to an orchestrator
+session: it creates workers, dispatches tasks, waits for replies, reads their output, and summarizes.
+
+## Tools
+
+| Tool | What it does |
+|---|---|
+| `session_list` | List live sessions this runtime holds (id / cwd / title / last turn / open). Read-only. |
+| `session_create` | Create a new ordinary session in a chosen working directory, optional title, optional initial task, optional wait. |
+| `session_send` | Deliver a user message into another session (prefixed with a `[cross-session message · from <id>]` header), optional `wait`. |
+| `session_read` | Read the latest turns of a session (live or cold). |
+| `session_wait` | Wait for the next completed turn and return it (`afterTurn` supported). |
+
+## Example
+
+```jsonc
+session_create({
+  "cwd": "D:\\work\\repo",
+  "title": "worker: docs audit",
+  "prompt": "Read-only audit of docs/; write findings to .tmp/workers/docs-audit.md; do not touch other files."
+})
+// then
+session_send({ "sessionId": "session-xxxxxxxx", "text": "Also count words per document.", "wait": true })
+// or split a long task
+session_wait({ "sessionId": "session-xxxxxxxx", "afterTurn": 4, "timeoutMs": 300000 })
+session_read({ "sessionId": "session-xxxxxxxx", "turns": 3 })
+```
+
+## Message semantics
+
+- Delivered text arrives in the target as a **user message** (`source.kind = "user"`, `rpcId = "dsh-session-conductor-*"`),
+  so the target agent treats it as a task.
+- Each message is prefixed with `【跨会话消息 · 来自会话 <caller-id>】` so the target can tell it came from another session.
+- Write scope, expected output and tool constraints belong in the message body.
+- `session_send` only guarantees admission by default; use `wait: true` or `session_wait` for the reply.
+
+## Install
+
+Requires **DSH ≥ 0.2.2-rc.5**.
+
+1. Put this repository anywhere, e.g. `D:/plugins/dsh-session-conductor`.
+2. Register it in `~/.dsh/profiles/<profile>/package.json`: add the `file:` dependency and append
+   `dsh-session-conductor` to `dsh.profile.bundles`.
+3. Link the directory into the profile's `node_modules/` (junction or symlink).
+4. Restart DSH, or toggle the bundle off/on to hot-reload it.
+
+## How it works
+
+| Capability | Implementation |
+|---|---|
+| Deliver | `ctx.sessionController.prompt(request, signal)` inside the host process — no HTTP, no port, no cookie |
+| Create | `ctx.sessionController.create({ cwd, agentPreset })`, optional `rename` for the title |
+| Wake a cold session | full session id + `resolveAgent` |
+| Read | decompress `$DSH_HOME/sessions/<workspace>/<id>/session.v4.jsonl.zstd` first (multi-frame zstd), fall back to `$DSH_HOME/storages/session_projcache/` |
+| Wait | poll the projection cache for `lastTurn` / `openStep`, then read full text from the log |
+| Output | sanitized to lossless JSON (DSH rejects tool results containing `undefined`) |
+
+**Compatibility**: DSH `0.2.2-rc.5` made the second argument of `SessionController.prompt(request, signal)` mandatory.
+Plugins written for earlier builds fail with `Cannot read properties of undefined (reading 'throwIfAborted')`.
+This plugin always passes a signal.
+
+## Limits
+
+- `session_list` only lists live sessions; use the full id to read cold ones.
+- There is no approval step on cross-session messages: the target executes them as user tasks. State constraints explicitly.
+- Concurrent writes to the same file by multiple workers will collide; serialize shared devices (adb, etc.).
+- Waiting depends on how quickly turn state is persisted; timeouts return `code: "timeout"` (the message is not lost).
+- Reading relies on DSH's current on-disk layout and may need adaptation across major DSH upgrades.
+- The plugin can read every persisted session log on the machine; use it only in trusted environments.
+
+## Roadmap
+
+- [ ] `session_cancel` — cancel the target's running turn
+- [ ] `session_steer` — steer an in-flight turn instead of queueing
+- [ ] `session_broadcast` — send one message to several workers
+- [ ] Result contract — workers write structured results to an agreed file, the orchestrator reads the file
+
+## License
+
+[MIT](LICENSE)

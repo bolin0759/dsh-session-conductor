@@ -1,0 +1,5 @@
+# Bundle patch layer for dsh-session-conductor.
+# One row loads the package main entry as a plain Cordis host plugin.
+- insert:
+    - id: dsh-session-conductor
+      name: dsh-session-conductor
