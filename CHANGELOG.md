@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.3.0 — 2026-12-06
+
+**对话内 UI（Client 插件）**
+
+- 9 个工具在对话中改为专用卡片：`session_list` 会话表、`session_send/read/wait/steer` 回复卡、`session_broadcast` 结果列表、`session_permission` 预设徽章；不再摊原始 JSON。
+- 新增 `client.js`（Web Client 模块）与 `dsh.client` 声明，按工具名注册 `tool.call.toolview`。
+
+**插件门面**
+
+- 新增 `icon.svg`、`locale/en.json`、`locale/zh.json`（`meta.title/description/detail`）。
+- 新增 `docs/DETAIL.md`、`docs/DETAIL.zh.md`、`docs/preview.svg`：插件详情页有本地化说明与插图。
+- `files`/`exports` 补齐 `client.js`、`locale`、`docs`、`icon.svg`。
+
+**消息头国际化**
+
+- 跨会话消息头按目标会话最近一条人类消息自动切换中文 / 英文；新建会话时按调用方语言选择。
+
 ## 1.2.1 — 2026-12-06
 
 - `package.json` 增加 `files` 清单（npm/市场扫描的打包面更明确）；版本号随市场索引更新。

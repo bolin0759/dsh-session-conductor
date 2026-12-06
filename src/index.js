@@ -362,19 +362,56 @@ async function raceAdmission(admission) {
   ])
 }
 
-const messageHeader = (caller) => caller !== null
-  ? '【跨会话消息 · 来自会话 ' + caller + '】\n'
-  : '【跨会话消息 · 来自另一个 DSH 会话】\n'
+const CJK_RE = /[\u3400-\u9fff\uf900-\ufaff]/
+
+/** Remove a conductor message header so it does not skew language detection. */
+function stripConductorHeader(text) {
+  return String(text ?? '')
+    .replace(/^\s*【跨会话消息 · 来自会话 [^】]*】\s*/u, '')
+    .replace(/^\s*【跨会话消息 · 来自另一个 DSH 会话】\s*/u, '')
+    .replace(/^\s*\[cross-session message · from session [^\]]*\]\s*/u, '')
+    .replace(/^\s*\[cross-session message · from another DSH session\]\s*/u, '')
+    .trim()
+}
+
+/** Pick the message-header language from the latest human prompt of a session. */
+function headerLanguageOf(info) {
+  const turns = info !== null && info !== undefined && Array.isArray(info.turns) ? info.turns : []
+  for (let i = turns.length - 1; i >= 0; i -= 1) {
+    const raw = turns[i] !== null && typeof turns[i]?.prompt === 'string' ? turns[i].prompt : ''
+    const prompt = stripConductorHeader(raw)
+    if (prompt !== '') return CJK_RE.test(prompt) ? 'zh' : 'en'
+  }
+  return 'zh'
+}
+
+async function headerLanguageFor(ctx, sessionId) {
+  // The projection cache truncates prompts for display, which would erase the
+  // text after the sender header; the durable log keeps the full prompt.
+  const info = await readSessionInfo(sessionId, { preferLog: true })
+  return headerLanguageOf(info)
+}
+
+const messageHeader = (caller, language) => {
+  if (language === 'en') {
+    return caller !== null
+      ? '[cross-session message · from session ' + caller + ']\n'
+      : '[cross-session message · from another DSH session]\n'
+  }
+  return caller !== null
+    ? '【跨会话消息 · 来自会话 ' + caller + '】\n'
+    : '【跨会话消息 · 来自另一个 DSH 会话】\n'
+}
 
 /** Admit one message into another session through the host prompt seam. */
-async function deliverPrompt(controller, sessionId, text, mode, signal, caller) {
+async function deliverPrompt(controller, sessionId, text, mode, signal, caller, language) {
   const requestId = 'dsh-session-conductor-' + Date.now().toString(36) + '-' +
     Math.random().toString(36).slice(2, 8)
   const admission = controller.prompt({
     requestId,
     sessionId,
     mode,
-    content: [{ type: 'text', text: messageHeader(caller) + text }],
+    content: [{ type: 'text', text: messageHeader(caller, language) + text }],
   }, signal)
   const outcome = await raceAdmission(admission)
   return { requestId, outcome }
@@ -591,6 +628,7 @@ function buildTools(ctx) {
 
         const prompt = typeof args?.prompt === 'string' ? args.prompt.trim() : ''
         if (prompt !== '') {
+          const language = caller === null ? 'zh' : await headerLanguageFor(ctx, caller)
           const timeoutMs = clampInt(args?.timeoutMs, 1000, 600000, 150000)
           const pollMs = clampInt(args?.pollMs, 200, 5000, 1000)
           const requestId = 'dsh-session-conductor-' + Date.now().toString(36) + '-' +
@@ -604,7 +642,7 @@ function buildTools(ctx) {
               requestId,
               sessionId,
               mode: 'queue',
-              content: [{ type: 'text', text: messageHeader(caller) + prompt }],
+              content: [{ type: 'text', text: messageHeader(caller, language) + prompt }],
             }, signal)
           } catch (error) {
             result.promptError = String(error?.message ?? error)
@@ -679,7 +717,7 @@ function buildTools(ctx) {
         const targetId = String(target.id)
 
         const caller = typeof exec?.agent?.id === 'string' ? exec.agent.id : null
-        const header = messageHeader(caller)
+        const header = messageHeader(caller, await headerLanguageFor(ctx, targetId))
         const wantWait = args?.wait === true
         const timeoutMs = clampInt(args?.timeoutMs, 1000, 600000, 150000)
         const pollMs = clampInt(args?.pollMs, 200, 5000, 1000)
@@ -913,7 +951,7 @@ function buildTools(ctx) {
         const signal = exec?.signal instanceof AbortSignal
           ? exec.signal
           : new AbortController().signal
-        const { requestId, outcome } = await deliverPrompt(controller, id, text, 'steer', signal, caller)
+        const { requestId, outcome } = await deliverPrompt(controller, id, text, 'steer', signal, caller, headerLanguageOf(before))
         if (outcome.state === 'rejected') {
           return fail('steer-rejected', String(outcome.error?.message ?? outcome.error), { session: sessionView(live.session) })
         }
@@ -979,8 +1017,9 @@ function buildTools(ctx) {
           const id = String(resolved.session.id)
           const before = await readSessionInfo(id)
           const baseline = before === null ? 0 : before.lastTurn
+          const language = headerLanguageOf(before)
           try {
-            const { requestId, outcome } = await deliverPrompt(controller, id, text, 'queue', signal, caller)
+            const { requestId, outcome } = await deliverPrompt(controller, id, text, 'queue', signal, caller, language)
             if (outcome.state === 'rejected') {
               results.push({ sessionId: id, ok: false, error: String(outcome.error?.message ?? outcome.error) })
               continue

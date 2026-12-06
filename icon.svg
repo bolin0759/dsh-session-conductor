@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="DSH Session Conductor">
+  <g fill="none" stroke="#4c8dff" stroke-width="2.6" stroke-linecap="round">
+    <path d="M32 20v10"/>
+    <path d="M34 30c6 2 9 6 9 12"/>
+    <path d="M30 30c-6 2-9 6-9 12"/>
+  </g>
+  <circle cx="32" cy="14" r="6" fill="#4c8dff"/>
+  <circle cx="16" cy="46" r="5" fill="#7aa7ff"/>
+  <circle cx="32" cy="49" r="5" fill="#7aa7ff"/>
+  <circle cx="48" cy="46" r="5" fill="#7aa7ff"/>
+  <path d="M20 46h8M36 46h8" stroke="#4c8dff" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+</svg>

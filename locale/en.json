@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "DSH Session Conductor",
+    "description": "Turns one DSH session into a conductor: create worker sessions, dispatch tasks, wait for their replies, read results, steer or cancel runs, broadcast to several sessions, and pick each worker's permission preset. Conductor tool calls render as session tables, reply cards and preset badges in the transcript; cross-session messages arrive with a sender header. The plugin reads this machine's persisted session logs and delivers messages that the target session sees as user input, so use it only in trusted environments.",
+    "detail": "docs/DETAIL.md"
+  }
+}

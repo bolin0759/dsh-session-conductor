@@ -29,6 +29,20 @@ session: it creates workers, dispatches tasks, waits for replies, reads their ou
 | `session_broadcast` | Send one message to several sessions, optionally waiting for every reply. |
 | `session_permission` | Inspect the preset catalog, read a session's current permission preset, or apply one. |
 
+## In-transcript UI (v1.3)
+
+The bundle ships a Web client half: conductor tool calls render as cards instead of raw JSON.
+
+- `session_list` → session table (title / cwd / permission preset / last turn / running dot)
+- `session_send` / `session_read` / `session_wait` / `session_steer` → reply cards (target, sender header, prompt and reply, `resultFile` summary)
+- `session_create` → new-session card (id / title / permission preset / first reply)
+- `session_broadcast` → per-target send and reply results
+- `session_permission` → preset badges (current / default / available)
+
+The plugin page and marketplace entry also get a proper façade: `icon.svg`, localized `locale` metadata, and `docs/DETAIL*` documents with a preview image.
+
+Cross-session headers follow the target session's language: Chinese sessions get `【跨会话消息 · 来自会话 …】`, English ones get `[cross-session message · from session …]`.
+
 ## Example
 
 ```jsonc
@@ -157,6 +171,7 @@ This plugin always passes a signal.
 - [x] `session_broadcast` — send one message to several workers (v1.1.0)
 - [x] Result contract — workers write results to an agreed file (`resultFile`, v1.1.0)
 - [x] Permission presets — inherit the caller preset or switch per task (`permissionPreset` / `session_permission`, v1.2.0)
+- [x] In-transcript UI — tool result cards plus icon / locale / detail preview (v1.3.0)
 - [ ] `session_fork` — fork a new worker from another session's history
 - [ ] Configurable message header / sender provenance
 

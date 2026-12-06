@@ -47,6 +47,20 @@ DSH 里每个会话都有**独立的上下文和 token 流**。想让多个会�
 | `session_broadcast` | 一条消息**广播**给多个会话，可选并行等每个回复 | 统一通知 / 并行派发同构任务 |
 | `session_permission` | 查看/切换会话的**权限预设**（沙箱 + 审批策略） | 让 worker 与主会话一致，或按任务调权限 |
 
+## 对话内 UI（v1.3）
+
+插件带一个 Web Client 半侧，9 个工具的调用在对话里渲染成卡片而不是原始 JSON：
+
+- `session_list` → 会话表（标题 / cwd / 权限预设 / 最后回合 / 运行状态点）
+- `session_send` / `session_read` / `session_wait` / `session_steer` → 回复卡片（目标、消息头、提问与回复、`resultFile` 摘要）
+- `session_create` → 新会话卡片（id / 标题 / 权限预设 / 首个回复）
+- `session_broadcast` → 每个目标的发送与回复结果
+- `session_permission` → 预设徽章（当前 / 默认 / 可选）
+
+插件页与市场条目也有门面：`icon.svg` 图标、中英 `locale` 元信息、`docs/DETAIL*` 详情文档与插图。
+
+另外，跨会话消息头会跟随目标会话的语言：中文会话用「【跨会话消息 · 来自会话 …】」，英文会话用 `[cross-session message · from session …]`。
+
 ## 典型工作流
 
 ```jsonc
@@ -206,6 +220,7 @@ session_permission({})                                                          
 - [x] `session_broadcast`：一条消息广播给多个 worker（v1.1.0）
 - [x] 结果契约：worker 把结构化结果写到约定文件，主会话直接读文件验收（v1.1.0 的 `resultFile`）
 - [x] 权限预设：worker 可继承调用方预设，或由 orchestrator 按任务切换（v1.2.0 的 `permissionPreset` / `session_permission`）
+- [x] 对话内 UI：9 个工具的结果卡片 + 插件门面（图标 / 本地化 / 详情图）（v1.3.0）
 - [ ] `session_fork`：从某个会话的历史分叉出新的 worker
 - [ ] 可配置的消息头 / 发送来源标记（除现有「来自会话 &lt;id&gt;」外）
 

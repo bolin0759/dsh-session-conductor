@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" role="img" aria-label="Conductor tool cards in the transcript">
+  <rect width="640" height="300" fill="#0f1420"/>
+  <g font-family="system-ui, sans-serif">
+    <!-- orchestrator bubble -->
+    <rect x="36" y="28" width="250" height="44" rx="10" fill="#1b2436" stroke="#2b3a55"/>
+    <circle cx="58" cy="50" r="6" fill="#4c8dff"/>
+    <rect x="74" y="40" width="140" height="7" rx="3.5" fill="#8fb2e8"/>
+    <rect x="74" y="54" width="96" height="7" rx="3.5" fill="#4d628a"/>
+
+    <!-- session list card -->
+    <rect x="36" y="92" width="250" height="76" rx="10" fill="#161e2d" stroke="#2b3a55"/>
+    <circle cx="56" cy="112" r="4" fill="#22c55e"/>
+    <rect x="68" y="108" width="86" height="7" rx="3.5" fill="#9fb6d9"/>
+    <rect x="200" y="106" width="62" height="11" rx="5.5" fill="#22304a"/>
+    <g fill="#3f587c">
+      <rect x="52" y="128" width="200" height="6" rx="3"/>
+      <rect x="52" y="142" width="200" height="6" rx="3"/>
+      <rect x="52" y="156" width="160" height="6" rx="3"/>
+    </g>
+    <g fill="#22c55e">
+      <circle cx="56" cy="131" r="2.6"/>
+      <circle cx="56" cy="145" r="2.6"/>
+    </g>
+    <circle cx="56" cy="159" r="2.6" fill="#6b7e9c"/>
+
+    <!-- worker sessions -->
+    <g>
+      <rect x="380" y="60" width="220" height="50" rx="10" fill="#161e2d" stroke="#2b3a55"/>
+      <circle cx="400" cy="85" r="5" fill="#7aa7ff"/>
+      <rect x="414" y="74" width="120" height="7" rx="3.5" fill="#9fb6d9"/>
+      <rect x="414" y="88" width="80" height="6" rx="3" fill="#4d628a"/>
+      <rect x="380" y="124" width="220" height="50" rx="10" fill="#161e2d" stroke="#2b3a55"/>
+      <circle cx="400" cy="149" r="5" fill="#7aa7ff"/>
+      <rect x="414" y="138" width="110" height="7" rx="3.5" fill="#9fb6d9"/>
+      <rect x="414" y="152" width="88" height="6" rx="3" fill="#4d628a"/>
+      <rect x="380" y="188" width="220" height="50" rx="10" fill="#161e2d" stroke="#2b3a55"/>
+      <circle cx="400" cy="213" r="5" fill="#22c55e"/>
+      <rect x="414" y="202" width="128" height="7" rx="3.5" fill="#9fb6d9"/>
+      <rect x="414" y="216" width="70" height="6" rx="3" fill="#4d628a"/>
+    </g>
+
+    <!-- connectors -->
+    <g fill="none" stroke="#4c8dff" stroke-width="2" stroke-linecap="round" stroke-dasharray="5 5">
+      <path d="M288 118c44-18 62-30 88-33"/>
+      <path d="M288 132c44 10 62 16 88 17"/>
+      <path d="M288 146c44 34 62 50 88 56"/>
+    </g>
+
+    <!-- reply card -->
+    <rect x="380" y="252" width="220" height="26" rx="8" fill="#182338" stroke="#2b3a55"/>
+    <circle cx="396" cy="265" r="4" fill="#22c55e"/>
+    <rect x="408" y="261" width="150" height="7" rx="3.5" fill="#5f7fa8"/>
+  </g>
+</svg>
