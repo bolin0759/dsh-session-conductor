@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "title": {
+    "en": "DSH Session Conductor",
+    "zh": "DSH 跨会话指挥台"
+  },
+  "description": {
+    "en": "Cross-session conductor for DeepSeek Harness: create, dispatch, wait, read, steer and cancel other sessions; per-session permission presets.",
+    "zh": "DeepSeek Harness 的跨会话指挥台：创建/派发/等待/读取/纠偏/取消其它会话，并支持按会话设置权限预设。"
+  },
+  "plugins": [
+    {
+      "name": "dsh-session-conductor",
+      "title": {
+        "en": "DSH Session Conductor",
+        "zh": "DSH 跨会话指挥台"
+      },
+      "description": {
+        "en": "Nine tools that let one DSH session conduct other real sessions: session_list, session_create, session_send, session_read, session_wait, session_cancel, session_steer, session_broadcast, session_permission. Messages carry a sender header; replies can be awaited; workers can inherit the orchestrator's permission preset or be given a least-privilege one.",
+        "zh": "让一个 DSH 会话指挥多个真实会话的 9 个工具：列会话、建 worker、派活、读结果、等回复、取消、回合内纠偏、广播、权限预设。消息自动标注来源会话；支持等待回复；worker 可继承主会话权限，也可按任务给最小权限。"
+      },
+      "author": "bolin0759",
+      "homepage": "https://github.com/bolin0759/dsh-session-conductor",
+      "repository": {
+        "url": "https://github.com/bolin0759/dsh-session-conductor"
+      },
+      "versions": [
+        {
+          "version": "1.2.0",
+          "publishTimestamp": 1796578621,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/bolin0759/dsh-session-conductor",
+            "commit": "a0e1e3b9033d2dd8e05bd53540eab44a61ad503c"
+          }
+        }
+      ]
+    }
+  ]
+}

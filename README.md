@@ -164,6 +164,18 @@ session_permission({})                                                          
 3. 在 profile 的 `node_modules/` 下建一个指向本目录的链接/junction（Windows 用 `mklink /J`，macOS/Linux 用 `ln -s`）。
 4. 重启 DSH 桌面端；或者用插件管理把该 bundle 关闭再开启（热重载，无需重启）。
 
+### 通过插件索引 / 市场安装
+
+- **DSH 原生「发现」页**（实验性自定义插件索引）：在 插件 → 实验性插件 → 更多 里启用「自定义插件索引」，然后到 **发现 → 添加索引源** 填入：
+
+  ```
+  https://raw.githubusercontent.com/bolin0759/dsh-session-conductor/main/plugin-market.json
+  ```
+
+  搜索 “DSH Session Conductor / DSH 跨会话指挥台” 即可安装（索引按官方 `format: 1` 生成并校验，安装来源固定到 Git Commit）。
+
+- **第三方市场 DSH-Store**（dsh.store / dsh-store.cn）：已提交上架申请，审核通过后可在其目录中搜索安装。
+
 ## 实现说明
 
 | 能力 | 实现 |

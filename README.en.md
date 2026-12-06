@@ -111,6 +111,21 @@ Requires **DSH ≥ 0.2.2-rc.5**.
 3. Link the directory into the profile's `node_modules/` (junction or symlink).
 4. Restart DSH, or toggle the bundle off/on to hot-reload it.
 
+### Install through a plugin index / marketplace
+
+- **DSH native Discover tab** (experimental custom plugin indexes): enable "Custom plugin indexes" under Plugins →
+  Experimental, then add an index source in Discover:
+
+  ```
+  https://raw.githubusercontent.com/bolin0759/dsh-session-conductor/main/plugin-market.json
+  ```
+
+  Search for "DSH Session Conductor" and install; the index follows the official `format: 1` and pins the install
+  source to a Git commit.
+
+- **Third-party marketplace DSH-Store** (dsh.store / dsh-store.cn): submission filed; once reviewed it can be found
+  and installed from that catalog.
+
 ## How it works
 
 | Capability | Implementation |
