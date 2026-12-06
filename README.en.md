@@ -43,6 +43,8 @@ The plugin page and marketplace entry also get a proper façade: `icon.svg`, loc
 
 Cross-session headers follow the target session's language: Chinese sessions get `【跨会话消息 · 来自会话 …】`, English ones get `[cross-session message · from session …]`.
 
+Since v1.4 the composer dock also carries a "Conductor" pill: it shows the session count and how many are running; clicking it opens a live session list (title / cwd / running dot) with one-click open and a manual refresh.
+
 ## Example
 
 ```jsonc
@@ -172,6 +174,7 @@ This plugin always passes a signal.
 - [x] Result contract — workers write results to an agreed file (`resultFile`, v1.1.0)
 - [x] Permission presets — inherit the caller preset or switch per task (`permissionPreset` / `session_permission`, v1.2.0)
 - [x] In-transcript UI — tool result cards plus icon / locale / detail preview (v1.3.0)
+- [x] Composer dock "Conductor" pill — session count, running count, live list, one-click open (v1.4.0)
 - [ ] `session_fork` — fork a new worker from another session's history
 - [ ] Configurable message header / sender provenance
 

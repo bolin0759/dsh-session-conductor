@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.0 — 2026-12-06
+
+**Composer 状态条（Client）**
+
+- 新增「指挥台」pill（`conversation.composer.dock`）：显示会话总数与运行中数量；点击展开实时会话列表（标题 / cwd / 运行状态点），可一键打开会话、手动刷新。
+- 数据来自客户端 `ctx.sessions` 目录与宿主运行状态，随会话列表 / 状态事件实时更新；主题跟随宿主，无硬编码配色。
+
+**说明**
+
+- 发送方 chip（`conversation.chat.user.before`）暂未实现：当前投递走 Host prompt seam，目标会话里我们的消息来源就是普通 user 消息，UI 侧无法区分「跨会话消息」与真人输入；要做需要改成带自定义 `source` 的 relay 投递，会改变兼容性与行为，留待上游支持。
+
 ## 1.3.0 — 2026-12-06
 
 **对话内 UI（Client 插件）**

@@ -44,6 +44,13 @@ window.__ModuleLoader__.load({
         defaultPreset: 'default',
         noSessions: 'no sessions',
         error: 'error',
+        dockTitle: 'Conductor',
+        dockSessions: 'sessions',
+        dockRunning: 'running',
+        dockEmpty: 'no sessions yet',
+        dockOpen: 'open',
+        dockRefresh: 'refresh',
+        dockClose: 'close',
       },
       zh: {
         running: '运行中',
@@ -72,6 +79,13 @@ window.__ModuleLoader__.load({
         defaultPreset: '默认',
         noSessions: '没有会话',
         error: '错误',
+        dockTitle: '指挥台',
+        dockSessions: '个会话',
+        dockRunning: '运行中',
+        dockEmpty: '还没有会话',
+        dockOpen: '打开',
+        dockRefresh: '刷新',
+        dockClose: '关闭',
       },
     }
 
@@ -483,6 +497,118 @@ window.__ModuleLoader__.load({
       )
     }
 
+    // ---------------------------------------------------------------------
+    // Composer dock pill: live session overview (v1.4)
+    // ---------------------------------------------------------------------
+    function useSnapshot(observable) {
+      const read = () => (observable && typeof observable.getSnapshot === 'function' ? observable.getSnapshot() : undefined)
+      const [value, setValue] = useState(read)
+      React.useEffect(() => {
+        if (!observable || typeof observable.subscribe !== 'function') return undefined
+        setValue(read())
+        const dispose = observable.subscribe(() => setValue(read()))
+        return typeof dispose === 'function' ? dispose : undefined
+      }, [observable])
+      return value
+    }
+
+    function ConductorPill(props) {
+      const { t } = props
+      const [open, setOpen] = useState(false)
+      const list = useSnapshot(props.hooks && props.hooks.sessions)
+      const byId = list && list.byId ? list.byId : {}
+      const ids = list && Array.isArray(list.ids) ? list.ids : []
+      const rows = ids
+        .map((id) => byId[id])
+        .filter((row) => row && row.blank !== true && row.origin !== 'subagent')
+        .sort((left, right) => Number(right.running === true) - Number(left.running === true))
+      const running = rows.filter((row) => row.running === true).length
+      const total = rows.length
+      const openSession = props.openSession
+      const refresh = props.refresh
+      return h(
+        'div',
+        { style: { position: 'relative', display: 'inline-flex' } },
+        h(
+          'button',
+          {
+            type: 'button',
+            title: t('dockTitle'),
+            onClick: () => setOpen(!open),
+            style: {
+              display: 'inline-flex', alignItems: 'center', gap: 6,
+              padding: '2px 9px', borderRadius: 999, border: '1px solid ' + border,
+              background: 'transparent', color: 'inherit', font: 'inherit',
+              fontSize: 11, lineHeight: '18px', cursor: 'pointer', opacity: 0.9,
+            },
+          },
+          h('span', { style: S.dot(running > 0) }),
+          h('span', null, t('dockTitle')),
+          h('span', { style: { opacity: 0.65 } }, total + ' ' + t('dockSessions') + (running > 0 ? ' · ' + running + ' ' + t('dockRunning') : '')),
+        ),
+        open
+          ? h(
+            'div',
+            {
+              style: {
+                position: 'absolute', bottom: 'calc(100% + 8px)', left: 0, zIndex: 30,
+                width: 340, maxWidth: 'calc(100vw - 48px)', maxHeight: 340, overflow: 'auto',
+                border: '1px solid ' + border, borderRadius: 10, padding: '8px 10px',
+                background: 'var(--dsh-surface, Canvas)', color: 'inherit',
+                boxShadow: '0 8px 24px rgba(0,0,0,0.28)', fontSize: 12, lineHeight: 1.5,
+              },
+            },
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 } },
+              h('span', { style: { fontWeight: 600 } }, t('dockTitle')),
+              h('span', { style: S.muted }, total + ' ' + t('dockSessions') + ' · ' + running + ' ' + t('dockRunning')),
+              h('button', { type: 'button', style: S.toggle, onClick: () => setOpen(false) }, t('dockClose')),
+            ),
+            rows.length === 0
+              ? h('div', { style: S.muted }, t('dockEmpty'))
+              : rows.map((row) =>
+                h(
+                  'div',
+                  { key: row.id, style: { display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0', borderTop: '1px solid ' + border } },
+                  h('span', { style: S.dot(row.running === true) }),
+                  h(
+                    'div',
+                    { style: { minWidth: 0, flex: 1 } },
+                    h('div', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, row.displayTitle || row.title || shortId(row.id)),
+                    h('div', { style: { opacity: 0.55, fontSize: 10.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, baseName(row.cwd) || '—'),
+                  ),
+                  openSession
+                    ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        onClick: () => {
+                          try { openSession(row.id) } catch {}
+                          setOpen(false)
+                        },
+                        style: {
+                          border: '1px solid ' + border, borderRadius: 6, background: 'transparent',
+                          color: 'inherit', font: 'inherit', fontSize: 11, padding: '1px 8px', cursor: 'pointer',
+                        },
+                      },
+                      t('dockOpen'),
+                    )
+                    : null,
+                ),
+              ),
+            refresh
+              ? h(
+                'div',
+                { style: { display: 'flex', justifyContent: 'flex-end', marginTop: 6 } },
+                h('button', { type: 'button', style: S.toggle, onClick: () => { try { refresh() } catch {} } }, t('dockRefresh')),
+              )
+              : null,
+          )
+          : null,
+      )
+    }
+
     const ROWS = [
       ['session_list', SessionListRow],
       ['session_create', SessionCreateRow],
@@ -502,6 +628,25 @@ window.__ModuleLoader__.load({
         for (const [toolName, Row] of ROWS) {
           ctx.slots.inject('tool.call.toolview', () =>
             ctx.slots.register({ name: 'tool.call.toolview', key: toolName, locale: 'sessionConductor' }, Row),
+          )
+        }
+        const sessions = ctx.get('sessions')
+        if (sessions && sessions.list) {
+          ctx.slots.inject('conversation.composer.dock', () =>
+            ctx.slots.register({
+              name: 'conversation.composer.dock',
+              id: 'session-conductor',
+              order: 50,
+              locale: 'sessionConductor',
+              inject: () => ({
+                hooks: { sessions: sessions.list },
+                openSession: (sessionId) => {
+                  const workspace = ctx.get('uiWorkspace')
+                  if (workspace && typeof workspace.openSession === 'function') workspace.openSession(sessionId)
+                },
+                refresh: () => sessions.refresh(),
+              }),
+            }, ConductorPill),
           )
         }
       },
