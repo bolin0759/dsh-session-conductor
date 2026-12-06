@@ -21,7 +21,7 @@
  * License: MIT. See README.md.
  */
 
-import { appendFileSync, existsSync, readFileSync, readdirSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import * as nodeZlib from 'node:zlib'
@@ -328,10 +328,13 @@ async function waitForTurn(id, afterTurn, timeoutMs, pollMs, signal) {
     if (signal?.aborted) return { ok: false, code: 'aborted' }
     const info = await readSessionInfo(id)
     if (info !== null && info.lastTurn > afterTurn && info.open === false) {
+      // Confirm closure against the durable log: the projection cache can lag an
+      // in-flight turn and would otherwise report a stale "closed" state.
       const complete = await readSessionInfo(id, { preferLog: true })
-      const source = complete ?? info
-      const turn = [...source.turns].reverse().find((candidate) => candidate.turn === info.lastTurn) ?? null
-      return { ok: true, lastTurn: info.lastTurn, turn }
+      if (complete !== null && complete.open === false && complete.lastTurn >= info.lastTurn) {
+        const turn = [...complete.turns].reverse().find((candidate) => candidate.turn === complete.lastTurn) ?? null
+        return { ok: true, lastTurn: complete.lastTurn, turn }
+      }
     }
     if (Date.now() >= deadline) {
       return { ok: false, code: 'timeout', lastTurn: info?.lastTurn ?? null, open: info?.open ?? null }
@@ -354,6 +357,41 @@ async function raceAdmission(admission) {
 const messageHeader = (caller) => caller !== null
   ? '【跨会话消息 · 来自会话 ' + caller + '】\n'
   : '【跨会话消息 · 来自另一个 DSH 会话】\n'
+
+/** Admit one message into another session through the host prompt seam. */
+async function deliverPrompt(controller, sessionId, text, mode, signal, caller) {
+  const requestId = 'dsh-session-conductor-' + Date.now().toString(36) + '-' +
+    Math.random().toString(36).slice(2, 8)
+  const admission = controller.prompt({
+    requestId,
+    sessionId,
+    mode,
+    content: [{ type: 'text', text: messageHeader(caller) + text }],
+  }, signal)
+  const outcome = await raceAdmission(admission)
+  return { requestId, outcome }
+}
+
+/** Read a worker-produced result file, resolved against the target working directory. */
+function readResultFile(requested, baseCwd) {
+  const raw = String(requested ?? '').trim()
+  if (raw === '') return null
+  const absolute = /^[A-Za-z]:[\\/]/.test(raw) || raw.startsWith('/') || raw.startsWith('\\\\')
+  const candidates = absolute
+    ? [raw]
+    : [...(typeof baseCwd === 'string' && baseCwd !== '' ? [join(baseCwd, raw)] : []), join(process.cwd(), raw)]
+  for (const candidate of candidates) {
+    try {
+      const stat = statSync(candidate)
+      if (!stat.isFile()) continue
+      if (stat.size > 256 * 1024) {
+        return { path: candidate, exists: true, size: stat.size, truncated: true }
+      }
+      return { path: candidate, exists: true, size: stat.size, content: readFileSync(candidate, 'utf8') }
+    } catch { /* try next candidate */ }
+  }
+  return { path: candidates[0] ?? raw, exists: false }
+}
 
 // ---------------------------------------------------------------------------
 // Model-facing tools.
@@ -408,6 +446,7 @@ function buildTools(ctx) {
         wait: { type: 'boolean', description: 'when prompt is set, wait for the first completed turn and return its reply' },
         timeoutMs: { type: 'integer', description: 'when wait=true, maximum wait for the first reply (default 150000, max 600000)' },
         pollMs: { type: 'integer', description: 'when wait=true, poll interval (default 1000, max 5000)' },
+        resultFile: { type: 'string', description: 'when wait=true, optional path of a file the worker should produce; its content is returned in resultFile' },
       },
       additionalProperties: false,
     },
@@ -481,6 +520,8 @@ function buildTools(ctx) {
           }
           if (args?.wait === true) {
             result.reply = await waitForTurn(sessionId, 0, timeoutMs, pollMs, signal)
+            const resultFile = typeof args?.resultFile === 'string' ? args.resultFile.trim() : ''
+            if (resultFile !== '') result.resultFile = readResultFile(resultFile, cwd === '' ? undefined : cwd)
           }
         }
         return jsonSafe(result)
@@ -505,6 +546,7 @@ function buildTools(ctx) {
         wait: { type: 'boolean', description: 'wait for the target to finish its next completed turn and return the reply (default false)' },
         timeoutMs: { type: 'integer', description: 'when wait=true, maximum time to wait for the reply (default 150000, max 600000)' },
         pollMs: { type: 'integer', description: 'when wait=true, poll interval (default 1000, max 5000)' },
+        resultFile: { type: 'string', description: 'when wait=true, optional path of a file the target should produce; its content is returned in resultFile' },
       },
       required: ['sessionId', 'text'],
       additionalProperties: false,
@@ -589,6 +631,12 @@ function buildTools(ctx) {
           const waited = await waitForTurn(targetId, baselineTurn ?? 0, timeoutMs, pollMs, signal)
           result.reply = waited
           if (!waited.ok && waited.code === 'aborted') result.waitAborted = true
+          const resultFile = typeof args?.resultFile === 'string' ? args.resultFile.trim() : ''
+          if (resultFile !== '') {
+            const info = await readSessionInfo(targetId)
+            const cwd = typeof target?.header?.cwd === 'string' ? target.header.cwd : info?.cwd
+            result.resultFile = readResultFile(resultFile, cwd)
+          }
         }
         return jsonSafe(result)
       } catch (error) {
@@ -685,7 +733,181 @@ function buildTools(ctx) {
     },
   }
 
-  return [sessionList, sessionCreate, sessionSend, sessionRead, sessionWait]
+  const sessionCancel = {
+    name: 'session_cancel',
+    description:
+      'Cancel the turn currently running in another live DSH session. Pending inbox work is kept; the target must be ' +
+      'attached (live in this runtime). Use it when a worker is stuck or clearly heading the wrong way.',
+    parameters: {
+      type: 'object',
+      properties: {
+        sessionId: { type: 'string', description: 'target session id (exact id, unique id prefix, or unique title substring)' },
+      },
+      required: ['sessionId'],
+      additionalProperties: false,
+    },
+    output: JSON_OUTPUT,
+    async execute(args) {
+      try {
+        const controller = ctx.sessionController
+        if (controller === undefined || controller === null || typeof controller.cancel !== 'function') {
+          return fail('unavailable', 'this deployment exposes no sessionController.cancel')
+        }
+        const resolved = resolveId(ctx, args?.sessionId)
+        if (resolved.error !== undefined) return resolved.error
+        const id = resolved.id
+        try {
+          const value = await controller.cancel({ sessionId: id })
+          return jsonSafe({ ok: true, session: { id }, accepted: value?.accepted === true })
+        } catch (error) {
+          return fail('cancel-rejected', String(error?.message ?? error), { session: { id } })
+        }
+      } catch (error) {
+        return fail('internal', String(error?.stack ?? error?.message ?? error))
+      }
+    },
+  }
+
+  const sessionSteer = {
+    name: 'session_steer',
+    description:
+      'Inject a message into the RUNNING turn of another DSH session (host prompt mode "steer") instead of queueing it ' +
+      'for a later turn. Use it to correct a worker mid-task. When the target has no running turn the host may reject ' +
+      'the steer; session_send (queue mode) is the safe fallback.',
+    parameters: {
+      type: 'object',
+      properties: {
+        sessionId: { type: 'string', description: 'target session id (exact id, unique id prefix, or unique title substring)' },
+        text: { type: 'string', description: 'the steering message injected into the running turn' },
+        wait: { type: 'boolean', description: 'wait for the steered turn to finish and return its result (default false)' },
+        timeoutMs: { type: 'integer', description: 'when wait=true, maximum wait for the turn (default 150000, max 600000)' },
+        pollMs: { type: 'integer', description: 'when wait=true, poll interval (default 1000, max 5000)' },
+      },
+      required: ['sessionId', 'text'],
+      additionalProperties: false,
+    },
+    output: JSON_OUTPUT,
+    async execute(args, exec) {
+      try {
+        const controller = ctx.sessionController
+        if (controller === undefined || controller === null || typeof controller.prompt !== 'function') {
+          return fail('unavailable', 'this deployment exposes no sessionController.prompt')
+        }
+        const text = String(args?.text ?? '')
+        if (text.trim() === '') return fail('invalid-request', 'text must not be empty')
+        const live = resolveSession(ctx, args?.sessionId)
+        if (live.error !== undefined) return live.error
+        const id = String(live.session.id)
+        // The projection cache can lag a running turn; the durable log is authoritative here.
+        const before = await readSessionInfo(id, { preferLog: true })
+        if (before !== null && before.open === false) {
+          return fail('steer-unavailable', 'target session has no running turn; use session_send (queue mode) instead', {
+            session: sessionView(live.session),
+            lastTurn: before.lastTurn,
+          })
+        }
+        const afterTurn = before === null ? 0 : Math.max(before.lastTurn - 1, 0)
+        const timeoutMs = clampInt(args?.timeoutMs, 1000, 600000, 150000)
+        const pollMs = clampInt(args?.pollMs, 200, 5000, 1000)
+        const caller = typeof exec?.agent?.id === 'string' ? exec.agent.id : null
+        const signal = exec?.signal instanceof AbortSignal
+          ? exec.signal
+          : new AbortController().signal
+        const { requestId, outcome } = await deliverPrompt(controller, id, text, 'steer', signal, caller)
+        if (outcome.state === 'rejected') {
+          return fail('steer-rejected', String(outcome.error?.message ?? outcome.error), { session: sessionView(live.session) })
+        }
+        const result = { ok: true, session: sessionView(live.session), requestId, admission: outcome.state, afterTurn }
+        if (args?.wait === true) result.reply = await waitForTurn(id, afterTurn, timeoutMs, pollMs, signal)
+        return jsonSafe(result)
+      } catch (error) {
+        return fail('internal', String(error?.stack ?? error?.message ?? error))
+      }
+    },
+  }
+
+  const sessionBroadcast = {
+    name: 'session_broadcast',
+    description:
+      'Send ONE message to several DSH sessions at once (queue mode, each prefixed with the caller header). Set ' +
+      'wait=true to also wait for every target\'s next completed turn and return each reply. Returns per-target results.',
+    parameters: {
+      type: 'object',
+      properties: {
+        sessionIds: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'target session ids (exact ids, unique id prefixes, or unique title substrings); 1-50 items',
+        },
+        text: { type: 'string', description: 'the message to deliver to every target' },
+        wait: { type: 'boolean', description: 'wait for each target to finish its next completed turn (default false)' },
+        timeoutMs: { type: 'integer', description: 'when wait=true, maximum wait per target (default 150000, max 600000)' },
+        pollMs: { type: 'integer', description: 'when wait=true, poll interval (default 1000, max 5000)' },
+      },
+      required: ['sessionIds', 'text'],
+      additionalProperties: false,
+    },
+    output: JSON_OUTPUT,
+    async execute(args, exec) {
+      try {
+        const controller = ctx.sessionController
+        if (controller === undefined || controller === null || typeof controller.prompt !== 'function') {
+          return fail('unavailable', 'this deployment exposes no sessionController.prompt')
+        }
+        const text = String(args?.text ?? '')
+        if (text.trim() === '') return fail('invalid-request', 'text must not be empty')
+        const requested = Array.isArray(args?.sessionIds) ? args.sessionIds : []
+        const unique = [...new Set(requested.map((item) => String(item ?? '').trim()).filter((item) => item !== ''))]
+        if (unique.length === 0) return fail('invalid-request', 'sessionIds must contain at least one session id')
+        if (unique.length > 50) return fail('invalid-request', 'at most 50 sessions per broadcast')
+        const wait = args?.wait === true
+        const timeoutMs = clampInt(args?.timeoutMs, 1000, 600000, 150000)
+        const pollMs = clampInt(args?.pollMs, 200, 5000, 1000)
+        const caller = typeof exec?.agent?.id === 'string' ? exec.agent.id : null
+        const signal = exec?.signal instanceof AbortSignal
+          ? exec.signal
+          : new AbortController().signal
+
+        const results = []
+        const pending = []
+        for (const needle of unique) {
+          const resolved = resolveSession(ctx, needle)
+          if (resolved.error !== undefined) {
+            results.push({ sessionId: needle, ok: false, error: resolved.error.message })
+            continue
+          }
+          const id = String(resolved.session.id)
+          const before = await readSessionInfo(id)
+          const baseline = before === null ? 0 : before.lastTurn
+          try {
+            const { requestId, outcome } = await deliverPrompt(controller, id, text, 'queue', signal, caller)
+            if (outcome.state === 'rejected') {
+              results.push({ sessionId: id, ok: false, error: String(outcome.error?.message ?? outcome.error) })
+              continue
+            }
+            const entry = { sessionId: id, ok: true, requestId, admission: outcome.state, baselineTurn: baseline }
+            results.push(entry)
+            if (wait) {
+              pending.push(waitForTurn(id, baseline, timeoutMs, pollMs, signal).then((waited) => { entry.reply = waited }))
+            }
+          } catch (error) {
+            results.push({ sessionId: id, ok: false, error: String(error?.message ?? error) })
+          }
+        }
+        if (pending.length > 0) await Promise.all(pending)
+        return jsonSafe({
+          ok: true,
+          requested: unique.length,
+          sent: results.filter((item) => item.ok === true).length,
+          results,
+        })
+      } catch (error) {
+        return fail('internal', String(error?.stack ?? error?.message ?? error))
+      }
+    },
+  }
+
+  return [sessionList, sessionCreate, sessionSend, sessionRead, sessionWait, sessionCancel, sessionSteer, sessionBroadcast]
 }
 
 export function apply(ctx) {

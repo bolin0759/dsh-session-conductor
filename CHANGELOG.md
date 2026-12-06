@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.0 — 2026-12-06
+
+**新工具**
+
+- `session_cancel`：取消目标会话正在跑的回合（保留队列）。
+- `session_steer`：以 steer 模式把消息注入目标**正在运行**的回合（可 `wait` 等该回合结束）。
+- `session_broadcast`：一条消息广播给多个会话，可选并行等待每个目标的回复。
+
+**增强**
+
+- `session_send` / `session_create` 新增 `resultFile`：`wait` 结束后读取 worker 产出的文件并随结果返回（>256KB 只报大小）。
+- 消息头统一为「来自会话 &lt;id&gt;」；`session_steer` 也带同样的头。
+
 ## 1.0.0 — 2026-12-06
 
 首次发布。

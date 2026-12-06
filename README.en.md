@@ -2,8 +2,8 @@
 
 > **dsh-session-conductor** — let one DSH session conduct other real DSH sessions.
 
-Turns "open more windows, copy the task, paste the result back" into five tools an agent can call directly:
-**discover → create → dispatch → wait → read**.
+Turns "open more windows, copy the task, paste the result back" into eight tools an agent can call directly:
+**discover → create → dispatch → wait → read → steer/cancel/broadcast**.
 
 A Cordis host plugin for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH). MIT licensed.
 
@@ -24,6 +24,9 @@ session: it creates workers, dispatches tasks, waits for replies, reads their ou
 | `session_send` | Deliver a user message into another session (prefixed with a `[cross-session message · from <id>]` header), optional `wait`. |
 | `session_read` | Read the latest turns of a session (live or cold). |
 | `session_wait` | Wait for the next completed turn and return it (`afterTurn` supported). |
+| `session_cancel` | Cancel the target's running turn (queued work is kept). |
+| `session_steer` | Inject a message into the target's running turn (steer, not queue). |
+| `session_broadcast` | Send one message to several sessions, optionally waiting for every reply. |
 
 ## Example
 
@@ -39,6 +42,35 @@ session_send({ "sessionId": "session-xxxxxxxx", "text": "Also count words per do
 session_wait({ "sessionId": "session-xxxxxxxx", "afterTurn": 4, "timeoutMs": 300000 })
 session_read({ "sessionId": "session-xxxxxxxx", "turns": 3 })
 ```
+
+## Advanced usage (v1.1)
+
+```jsonc
+// correct a running turn mid-flight
+session_steer({ "sessionId": "session-xxxxxxxx", "text": "Only touch docs, not code." })
+
+// stop a stuck worker (queued work is kept)
+session_cancel({ "sessionId": "session-xxxxxxxx" })
+
+// fan out one task to several workers and collect every reply
+session_broadcast({
+  "sessionIds": ["session-a", "session-b", "session-c"],
+  "text": "Read-only scan of your directory; write findings to reports/risk.md; reply DONE.",
+  "wait": true,
+  "timeoutMs": 300000
+})
+
+// result-file contract: the worker writes a file, the conductor returns its content
+session_send({
+  "sessionId": "session-xxxxxxxx",
+  "text": "Write the audit to reports/audit.md, then reply DONE.",
+  "wait": true,
+  "resultFile": "reports/audit.md"
+})
+```
+
+`resultFile` resolves relative paths against the target session's working directory; files above 256KB return
+their size only.
 
 ## Message semantics
 
@@ -84,10 +116,12 @@ This plugin always passes a signal.
 
 ## Roadmap
 
-- [ ] `session_cancel` — cancel the target's running turn
-- [ ] `session_steer` — steer an in-flight turn instead of queueing
-- [ ] `session_broadcast` — send one message to several workers
-- [ ] Result contract — workers write structured results to an agreed file, the orchestrator reads the file
+- [x] `session_cancel` — cancel the target's running turn (v1.1.0)
+- [x] `session_steer` — steer an in-flight turn instead of queueing (v1.1.0)
+- [x] `session_broadcast` — send one message to several workers (v1.1.0)
+- [x] Result contract — workers write results to an agreed file (`resultFile`, v1.1.0)
+- [ ] `session_fork` — fork a new worker from another session's history
+- [ ] Configurable message header / sender provenance
 
 ## License
 

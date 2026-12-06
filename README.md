@@ -2,8 +2,8 @@
 
 > **dsh-session-conductor** —— 让一个 DSH 会话，指挥多个真实的 DSH 会话。
 
-把「多开窗口、人肉复制任务、来回搬运结果」变成模型可以直接调用的 5 个工具：
-**发现会话 → 创建 worker → 派活 → 等回复 → 读产出**。
+把「多开窗口、人肉复制任务、来回搬运结果」变成模型可以直接调用的 8 个工具：
+**发现会话 → 创建 worker → 派活 → 等回复 → 读产出 → 纠偏/取消/广播**。
 
 这是一个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）的 Cordis 宿主侧插件，MIT 许可。
 
@@ -33,7 +33,7 @@ DSH 里每个会话都有**独立的上下文和 token 流**。想让多个会�
          └───────────────┘   └────────────────┘
 ```
 
-## 五个工具
+## 八个工具
 
 | 工具 | 作用 | 典型场景 |
 |---|---|---|
@@ -42,6 +42,9 @@ DSH 里每个会话都有**独立的上下文和 token 流**。想让多个会�
 | `session_send` | 向指定会话**投递消息**并唤醒它跑一轮，可选 `wait` | 给 worker 追加指令 / 纠正方向 |
 | `session_read` | 读指定会话**最近 N 轮**提问与回复（活会话、冷会话都能读） | 复核 worker 产出、取回结果 |
 | `session_wait` | **等**指定会话完成下一个回合并返回该回合 | 长任务分多次收，避免一次调用等太久 |
+| `session_cancel` | **取消**目标会话正在跑的回合（保留队列） | worker 卡住 / 明显跑偏时止损 |
+| `session_steer` | 把消息**注入目标正在运行的回合**（steer，不是排队） | 任务中途追加约束、纠偏 |
+| `session_broadcast` | 一条消息**广播**给多个会话，可选并行等每个回复 | 统一通知 / 并行派发同构任务 |
 
 ## 典型工作流
 
@@ -79,6 +82,34 @@ session_read({ "sessionId": "session-xxxxxxxx", "turns": 3 })
   }
 }
 ```
+
+## 进阶用法（v1.1）
+
+```jsonc
+// 中途纠偏：把一句约束注入正在跑的回合
+session_steer({ "sessionId": "session-xxxxxxxx", "text": "只改文档，不要动代码。" })
+
+// 卡住就取消（保留队列）
+session_cancel({ "sessionId": "session-xxxxxxxx" })
+
+// 并行派发同构任务，并等所有 worker 回复
+session_broadcast({
+  "sessionIds": ["session-a", "session-b", "session-c"],
+  "text": "只读扫描你负责的目录，把风险清单写到 reports/risk.md，完成后回复 DONE。",
+  "wait": true,
+  "timeoutMs": 300000
+})
+
+// 结果文件契约：worker 写文件，主会话用 resultFile 直接取回
+session_send({
+  "sessionId": "session-xxxxxxxx",
+  "text": "把审计结论写到 reports/audit.md，然后回复 DONE。",
+  "wait": true,
+  "resultFile": "reports/audit.md"
+})
+```
+
+`resultFile` 会按目标会话的工作目录解析相对路径；大于 256KB 的文件只返回大小、不返回内容。
 
 ## 消息语义
 
@@ -138,10 +169,12 @@ session_read({ "sessionId": "session-xxxxxxxx", "turns": 3 })
 
 ## Roadmap
 
-- [ ] `session_cancel`：取消目标会话正在跑的回合
-- [ ] `session_steer`：在目标回合运行中介入（steer），而不是排队
-- [ ] `session_broadcast`：一条消息广播给多个 worker
-- [ ] 结果契约：worker 把结构化结果写到约定文件，主会话直接读文件验收
+- [x] `session_cancel`：取消目标会话正在跑的回合（v1.1.0）
+- [x] `session_steer`：在目标回合运行中介入（steer），而不是排队（v1.1.0）
+- [x] `session_broadcast`：一条消息广播给多个 worker（v1.1.0）
+- [x] 结果契约：worker 把结构化结果写到约定文件，主会话直接读文件验收（v1.1.0 的 `resultFile`）
+- [ ] `session_fork`：从某个会话的历史分叉出新的 worker
+- [ ] 可配置的消息头 / 发送来源标记（除现有「来自会话 &lt;id&gt;」外）
 
 ## 许可
 
